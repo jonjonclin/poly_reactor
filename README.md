@@ -11,6 +11,8 @@ It supports OpenFF and GAFF parameterization backends and allows custom force fi
   - Force field type labels (ensures consistency with system FF types)
   - Structure-based matching (maximum common substructure)
 - Force field type consistency: Uses atom-labeled force field types for mapping
+- Support for improper dihedrals
+- Support for LAMMPS type labels (string labels instead of numeric IDs)
 
 **Usage:**
 
@@ -26,6 +28,9 @@ polyreactor --reactants "mol1.pdb,mol2.pdb" --products "prod1.pdb,prod2.pdb" --o
 
 # Use force field type-based mapping (default)
 polyreactor --reactants reactant.xyz --products product.xyz --mapping-strategy ff_types --outdir output
+
+# Use LAMMPS type labels (for newer LAMMPS versions)
+polyreactor --reaction "C=C.C=C>>C-C-C-C" --use-type-labels --outdir output
 ```
 
 **Requirements:**

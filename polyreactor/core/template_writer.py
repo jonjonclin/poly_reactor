@@ -141,6 +141,7 @@ def _build_fragment_data(mol: Chem.Mol,
         "bonds": _filter_and_remap_terms(topology["bonds"], idx_map),
         "angles": _filter_and_remap_terms(topology["angles"], idx_map),
         "dihedrals": _filter_and_remap_terms(topology["dihedrals"], idx_map),
+        "impropers": _filter_and_remap_terms(topology.get("impropers", []), idx_map),
     }
     return {
         "n_atoms": len(sorted_indices),
@@ -158,7 +159,8 @@ def write_templates_and_map(pre_param: Dict[str,Any],
                             post_top: Dict[str,Any],
                             equivalences: List[Tuple[int,int]],
                             outdir: str,
-                            expand_radius: int = 2) -> Dict[str,str]:
+                            expand_radius: int = 2,
+                            use_type_labels: bool = False) -> Dict[str,str]:
     os.makedirs(outdir, exist_ok=True)
     
     # Validate required keys
@@ -217,53 +219,103 @@ def write_templates_and_map(pre_param: Dict[str,Any],
     pre_atom_keys = pre_fragment["atom_keys"]
     post_atom_keys = post_fragment["atom_keys"]
 
-    # create numeric atom type mapping (unique textual keys -> numeric IDs)
-    def assign_numeric_ids(atom_keys):
+    # create numeric atom type mapping (unique textual keys -> numeric IDs or labels)
+    def assign_type_ids(atom_keys, use_labels):
         unique = []
         for k in atom_keys:
             if k not in unique:
                 unique.append(k)
-        mapping = {k: i+1 for i,k in enumerate(unique)}
-        numeric = [mapping[k] for k in atom_keys]
-        return mapping, numeric
+        
+        if use_labels:
+            mapping = {k: k for k in unique}
+        else:
+            mapping = {k: i+1 for i,k in enumerate(unique)}
+            
+        type_ids = [mapping[k] for k in atom_keys]
+        return mapping, type_ids
 
-    pre_atom_map, pre_atom_numeric = assign_numeric_ids(pre_atom_keys)
-    post_atom_map, post_atom_numeric = assign_numeric_ids(post_atom_keys)
+    pre_atom_map, pre_atom_ids = assign_type_ids(pre_atom_keys, use_type_labels)
+    post_atom_map, post_atom_ids = assign_type_ids(post_atom_keys, use_type_labels)
 
-    # Build bond/angle/dihedral type ids from numeric atom types in template
-    def build_topo_ids(atom_numeric, bonds, angles, dihedrals):
-        bond_map = {}; angle_map = {}; dihedral_map = {}
-        bond_ids = []; angle_ids = []; dihedral_ids = []
+    # Build bond/angle/dihedral type ids from atom types in template
+    def build_topo_ids(atom_ids, bonds, angles, dihedrals, impropers, use_labels):
+        bond_map = {}; angle_map = {}; dihedral_map = {}; improper_map = {}
+        bond_ids = []; angle_ids = []; dihedral_ids = []; improper_ids = []
+        
+        def get_id(map_dict, key_s):
+            if key_s not in map_dict:
+                if use_labels:
+                    map_dict[key_s] = key_s
+                else:
+                    map_dict[key_s] = len(map_dict) + 1
+            return map_dict[key_s]
+
         for (i,j) in bonds:
-            key = tuple(sorted((atom_numeric[i], atom_numeric[j])))
+            # If using labels, atom_ids are strings. If not, they are ints.
+            # We sort to canonicalize.
+            # If strings, sorted() works alphabetically.
+            # If ints, sorted() works numerically.
+            # We convert to str for the key construction to be safe/consistent.
+            a1 = atom_ids[i]
+            a2 = atom_ids[j]
+            # Sort to ensure canonical order (e.g. 1-2 vs 2-1, or C-O vs O-C)
+            # If mixed types (shouldn't happen), str() ensures comparison works? 
+            # Actually a1, a2 are either both int or both str.
+            if a1 < a2:
+                key = (a1, a2)
+            else:
+                key = (a2, a1)
+            
             key_s = f"b_{key[0]}_{key[1]}"
-            if key_s not in bond_map:
-                bond_map[key_s] = len(bond_map)+1
-            bond_ids.append(bond_map[key_s])
+            bond_ids.append(get_id(bond_map, key_s))
+
         for (i,j,k) in angles:
-            key_s = f"a_{atom_numeric[i]}_{atom_numeric[j]}_{atom_numeric[k]}"
-            if key_s not in angle_map:
-                angle_map[key_s] = len(angle_map)+1
-            angle_ids.append(angle_map[key_s])
+            a1, a2, a3 = atom_ids[i], atom_ids[j], atom_ids[k]
+            # Angle center is j. i and k can be swapped.
+            if a1 < a3:
+                key = (a1, a2, a3)
+            else:
+                key = (a3, a2, a1)
+            key_s = f"a_{key[0]}_{key[1]}_{key[2]}"
+            angle_ids.append(get_id(angle_map, key_s))
+
         for (i,j,k,l) in dihedrals:
-            key_s = f"d_{atom_numeric[i]}_{atom_numeric[j]}_{atom_numeric[k]}_{atom_numeric[l]}"
-            if key_s not in dihedral_map:
-                dihedral_map[key_s] = len(dihedral_map)+1
-            dihedral_ids.append(dihedral_map[key_s])
-        return bond_map, angle_map, dihedral_map, bond_ids, angle_ids, dihedral_ids
+            a1, a2, a3, a4 = atom_ids[i], atom_ids[j], atom_ids[k], atom_ids[l]
+            # Dihedral i-j-k-l. Can be swapped to l-k-j-i.
+            if a1 < a4:
+                key = (a1, a2, a3, a4)
+            elif a1 > a4:
+                key = (a4, a3, a2, a1)
+            else:
+                # a1 == a4, check a2 vs a3
+                if a2 < a3:
+                    key = (a1, a2, a3, a4)
+                else:
+                    key = (a4, a3, a2, a1)
+            key_s = f"d_{key[0]}_{key[1]}_{key[2]}_{key[3]}"
+            dihedral_ids.append(get_id(dihedral_map, key_s))
+
+        for (i,j,k,l) in impropers:
+            # Impropers: i is center, j,k,l are neighbors.
+            # Neighbors should be sorted.
+            neighbors = sorted([atom_ids[j], atom_ids[k], atom_ids[l]])
+            key_s = f"i_{atom_ids[i]}_{neighbors[0]}_{neighbors[1]}_{neighbors[2]}"
+            improper_ids.append(get_id(improper_map, key_s))
+            
+        return bond_map, angle_map, dihedral_map, improper_map, bond_ids, angle_ids, dihedral_ids, improper_ids
 
     pre_top_fragment = pre_fragment["topology"]
     post_top_fragment = post_fragment["topology"]
 
-    pre_bmap, pre_amap, pre_dmap, pre_bids, pre_aids, pre_dids = build_topo_ids(
-        pre_atom_numeric, pre_top_fragment["bonds"], pre_top_fragment["angles"], pre_top_fragment["dihedrals"]
+    pre_bmap, pre_amap, pre_dmap, pre_imap, pre_bids, pre_aids, pre_dids, pre_iids = build_topo_ids(
+        pre_atom_ids, pre_top_fragment["bonds"], pre_top_fragment["angles"], pre_top_fragment["dihedrals"], pre_top_fragment.get("impropers", []), use_type_labels
     )
-    post_bmap, post_amap, post_dmap, post_bids, post_aids, post_dids = build_topo_ids(
-        post_atom_numeric, post_top_fragment["bonds"], post_top_fragment["angles"], post_top_fragment["dihedrals"]
+    post_bmap, post_amap, post_dmap, post_imap, post_bids, post_aids, post_dids, post_iids = build_topo_ids(
+        post_atom_ids, post_top_fragment["bonds"], post_top_fragment["angles"], post_top_fragment["dihedrals"], post_top_fragment.get("impropers", []), use_type_labels
     )
 
     # Write strict LAMMPS molecule files
-    def write_molecule_file(fragment, atom_numeric, bonds, bond_ids, angles, angle_ids, dihedrals, dihedral_ids, path, name):
+    def write_molecule_file(fragment, atom_ids, bonds, bond_ids, angles, angle_ids, dihedrals, dihedral_ids, impropers, improper_ids, path, name):
         n_atoms = fragment["n_atoms"]
         coords = fragment["coords"]
         charges = fragment["charges"]
@@ -273,10 +325,11 @@ def write_templates_and_map(pre_param: Dict[str,Any],
         lines.append(f"{len(bonds)} bonds")
         lines.append(f"{len(angles)} angles")
         lines.append(f"{len(dihedrals)} dihedrals")
+        lines.append(f"{len(impropers)} impropers")
         lines.append("")
         lines.append("Atoms")
         for i in range(n_atoms):
-            t = atom_numeric[i]
+            t = atom_ids[i]
             q = charges[i]
             x,y,z = coords[i]
             lines.append(f"{i+1} {t} {q:.6f} {x:.6f} {y:.6f} {z:.6f}")
@@ -296,6 +349,11 @@ def write_templates_and_map(pre_param: Dict[str,Any],
             dt = dihedral_ids[idx-1] if idx-1 < len(dihedral_ids) else 1
             lines.append(f"{idx} {dt} {i+1} {j+1} {k+1} {l+1}")
         lines.append("")
+        lines.append("Impropers")
+        for idx,(i,j,k,l) in enumerate(impropers, start=1):
+            it = improper_ids[idx-1] if idx-1 < len(improper_ids) else 1
+            lines.append(f"{idx} {it} {i+1} {j+1} {k+1} {l+1}")
+        lines.append("")
         lines.append("Coords")
         for x,y,z in coords:
             lines.append(f"{x:.6f} {y:.6f} {z:.6f}")
@@ -306,25 +364,29 @@ def write_templates_and_map(pre_param: Dict[str,Any],
     post_path = os.path.join(outdir, "post.molecule")
     write_molecule_file(
         pre_fragment,
-        pre_atom_numeric,
+        pre_atom_ids,
         pre_top_fragment["bonds"],
         pre_bids,
         pre_top_fragment["angles"],
         pre_aids,
         pre_top_fragment["dihedrals"],
         pre_dids,
+        pre_top_fragment.get("impropers", []),
+        pre_iids,
         pre_path,
         "pre",
     )
     write_molecule_file(
         post_fragment,
-        post_atom_numeric,
+        post_atom_ids,
         post_top_fragment["bonds"],
         post_bids,
         post_top_fragment["angles"],
         post_aids,
         post_top_fragment["dihedrals"],
         post_dids,
+        post_top_fragment.get("impropers", []),
+        post_iids,
         post_path,
         "post",
     )
@@ -346,8 +408,8 @@ def write_templates_and_map(pre_param: Dict[str,Any],
             fh.write(f"{a} {b}\n")
     # Types map JSON
     types = {
-        "pre": {"atom_type_map": pre_atom_map, "bond_type_map": pre_bmap, "angle_type_map": pre_amap, "dihedral_type_map": pre_dmap},
-        "post": {"atom_type_map": post_atom_map, "bond_type_map": post_bmap, "angle_type_map": post_amap, "dihedral_type_map": post_dmap}
+        "pre": {"atom_type_map": pre_atom_map, "bond_type_map": pre_bmap, "angle_type_map": pre_amap, "dihedral_type_map": pre_dmap, "improper_type_map": pre_imap},
+        "post": {"atom_type_map": post_atom_map, "bond_type_map": post_bmap, "angle_type_map": post_amap, "dihedral_type_map": post_dmap, "improper_type_map": post_imap}
     }
     types_path = os.path.join(outdir, "types_map.json")
     with open(types_path, "w") as fh:

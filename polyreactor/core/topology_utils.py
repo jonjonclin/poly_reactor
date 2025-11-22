@@ -38,9 +38,28 @@ def get_unique_dihedrals(mol: Chem.Mol) -> List[Tuple[int,int,int,int]]:
                     dihedrals.add((l, k, j, i))
     return sorted(list(dihedrals))
 
+def get_unique_impropers(mol: Chem.Mol) -> List[Tuple[int,int,int,int]]:
+    """
+    Identify improper dihedrals.
+    Definition: An atom is central if it has exactly 3 neighbors.
+    Improper is (central, neighbor_1, neighbor_2, neighbor_3).
+    We sort the neighbors to ensure uniqueness.
+    """
+    impropers = set()
+    for atom in mol.GetAtoms():
+        # Check for degree 3
+        if atom.GetDegree() == 3:
+            center_idx = atom.GetIdx()
+            neighbors = [nbr.GetIdx() for nbr in atom.GetNeighbors()]
+            neighbors.sort()
+            # Store as (center, n1, n2, n3)
+            impropers.add((center_idx, neighbors[0], neighbors[1], neighbors[2]))
+    return sorted(list(impropers))
+
 def extract_all_topology_terms(mol):
     return {
         "bonds": get_bonds(mol),
         "angles": get_unique_angles(mol),
-        "dihedrals": get_unique_dihedrals(mol)
+        "dihedrals": get_unique_dihedrals(mol),
+        "impropers": get_unique_impropers(mol)
     }

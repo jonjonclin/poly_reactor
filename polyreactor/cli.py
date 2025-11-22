@@ -36,6 +36,8 @@ def main():
                 help="Atom mapping strategy: 'all' (try all), 'maps' (atom map numbers only), 'ff_types' (force field types only), 'structure' (MCS only).")
     p.add_argument("--use-ff-type-mapping", action="store_true", default=True,
                 help="Use force field type labels for atom mapping (ensures consistency with system FF types). Default: True.")
+    p.add_argument("--use-type-labels", action="store_true",
+                help="Use string labels for atom/bond/angle/dihedral/improper types instead of numeric IDs.")
     args = p.parse_args()
 
     os.makedirs(args.outdir, exist_ok=True)
@@ -74,7 +76,8 @@ def main():
             fix_max_per_atom=args.fix_max_per_atom,
             use_ff_type_mapping=use_ff_types,
             use_structure_mapping=use_structure,
-            use_map_numbers=use_maps
+            use_map_numbers=use_maps,
+            use_type_labels=args.use_type_labels
         )
     else:
         result = ffm.build_reaction_templates_from_files(
@@ -86,7 +89,8 @@ def main():
             fix_max_per_atom=args.fix_max_per_atom,
             use_ff_type_mapping=use_ff_types,
             use_structure_mapping=use_structure,
-            use_map_numbers=use_maps
+            use_map_numbers=use_maps,
+            use_type_labels=args.use_type_labels
         )
     logger.info("Done. Outputs: %s", result)
 

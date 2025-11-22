@@ -48,7 +48,8 @@ class FFManager:
                                 fix_max_per_atom: float = 0.05,
                                 use_ff_type_mapping: bool = True,
                                 use_structure_mapping: bool = True,
-                                use_map_numbers: bool = True) -> Dict[str, str]:
+                                use_map_numbers: bool = True,
+                                use_type_labels: bool = False) -> Dict[str, str]:
         """
         High-level pipeline: parse reaction (RDKit), parameterize both sides (OpenFF/GAFF/custom),
         check/fix charges, extract topology terms and write templates + map file.
@@ -65,6 +66,7 @@ class FFManager:
             use_ff_type_mapping: Use force field type labels for atom mapping
             use_structure_mapping: Use structure-based matching as fallback
             use_map_numbers: Use atom map numbers if present
+            use_type_labels: Use string labels for atom/bond/angle/dihedral/improper types instead of numeric IDs
         """
         os.makedirs(outdir, exist_ok=True)
         pre_rd, post_rd = load_molecule(reaction_smiles)
@@ -107,7 +109,8 @@ class FFManager:
 
         # Write templates
         outputs = write_templates_and_map(
-            pre_param, post_param, pre_top, post_top, equivalences, outdir, expand_radius=expand_radius
+            pre_param, post_param, pre_top, post_top, equivalences, outdir, expand_radius=expand_radius,
+            use_type_labels=use_type_labels
         )
         return outputs
     
@@ -121,7 +124,8 @@ class FFManager:
                                            fix_max_per_atom: float = 0.05,
                                            use_ff_type_mapping: bool = True,
                                            use_structure_mapping: bool = True,
-                                           use_map_numbers: bool = True) -> Dict[str, str]:
+                                           use_map_numbers: bool = True,
+                                           use_type_labels: bool = False) -> Dict[str, str]:
         """
         High-level pipeline for building templates from separate reactant and product files.
         Supports file formats: .pdb, .mol2, .mol, .sdf, .xyz, or SMILES strings.
@@ -138,6 +142,7 @@ class FFManager:
             use_ff_type_mapping: Use force field type labels for atom mapping
             use_structure_mapping: Use structure-based matching as fallback
             use_map_numbers: Use atom map numbers if present in files
+            use_type_labels: Use string labels for atom/bond/angle/dihedral/improper types instead of numeric IDs
         """
         from .io_utils import load_molecule
         
@@ -217,6 +222,7 @@ class FFManager:
 
         # Write templates
         outputs = write_templates_and_map(
-            pre_param, post_param, pre_top, post_top, equivalences, outdir, expand_radius=expand_radius
+            pre_param, post_param, pre_top, post_top, equivalences, outdir, expand_radius=expand_radius,
+            use_type_labels=use_type_labels
         )
         return outputs
