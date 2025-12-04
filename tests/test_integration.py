@@ -21,7 +21,7 @@ def test_full_workflow_openff():
         
     try:
         outputs = manager.build_reaction_templates(
-            reaction_smiles="[C:1]>>[C:1]",
+            reaction_smiles="[H][C:1]([H])([H])[H]>>[H][C:1]([H])([H])[H]",
             outdir=outdir,
             expand_radius=0
         )

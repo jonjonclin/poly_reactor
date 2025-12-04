@@ -45,7 +45,7 @@ class GAFFBackend:
     def _run_antechamber(self, input_path: str, out_prefix: str, net_charge: int = 0) -> str:
         antechamber = which_program("antechamber")
         out_mol2 = f"{out_prefix}.mol2"
-        cmd = [antechamber, "-i", input_path, "-fi", "mol2", "-o", out_mol2, "-fo", "mol2", "-c", "bcc", "-nc", str(net_charge), "-s", "2"]
+        cmd = [antechamber, "-i", input_path, "-fi", "mdl", "-o", out_mol2, "-fo", "mol2", "-c", "bcc", "-nc", str(net_charge), "-s", "2"]
         logger.info("Running antechamber: %s", " ".join(cmd))
         try:
             result = subprocess.run(cmd, check=True, capture_output=True, text=True)
@@ -117,24 +117,24 @@ class GAFFBackend:
         logger.info("Detected net charge: %d", net_charge)
         
         try:
-            mol2_block = Chem.MolToMol2Block(m_prep)
-            if not mol2_block:
-                raise ValueError("RDKit failed to generate MOL2 block")
+            mol_block = Chem.MolToMolBlock(m_prep)
+            if not mol_block:
+                raise ValueError("RDKit failed to generate MOL block")
         except Exception as e:
-            raise RuntimeError(f"Failed to convert molecule to MOL2 format: {e}") from e
+            raise RuntimeError(f"Failed to convert molecule to MOL format: {e}") from e
         temp_prefix = "polyreactor_temp_" + str(os.getpid())
-        mol2_in = f"{temp_prefix}_in.mol2"
+        mol_in = f"{temp_prefix}_in.mol"
         out_prefix = temp_prefix + "_gaff"
         frcmod_path = temp_prefix + "_frc.frcmod"
         mol2_out = None
         
-        temp_files = [mol2_in]  # Track files for cleanup
+        temp_files = [mol_in]  # Track files for cleanup
         
         try:
-            with open(mol2_in, "w") as fh:
-                fh.write(mol2_block)
+            with open(mol_in, "w") as fh:
+                fh.write(mol_block)
             
-            mol2_out = self._run_antechamber(mol2_in, out_prefix, net_charge=net_charge)
+            mol2_out = self._run_antechamber(mol_in, out_prefix, net_charge=net_charge)
             temp_files.append(mol2_out)
             
             # parmchk2 to produce frcmod

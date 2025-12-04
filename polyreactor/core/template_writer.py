@@ -422,6 +422,36 @@ def write_templates_and_map(pre_param: Dict[str,Any],
         "map_file": map_path,
         "types_map": types_path
     }
+    
+    # Save Force Field Parameters (if available)
+    ff_params = {
+        "pre": pre_param.get("ff_parameters", {}),
+        "post": post_param.get("ff_parameters", {})
+    }
+    if ff_params["pre"] or ff_params["post"]:
+        params_path = os.path.join(outdir, "ff_parameters.json")
+        with open(params_path, "w") as fh:
+            json.dump(ff_params, fh, indent=2)
+        report["ff_parameters"] = params_path
+        
+    # Save Intermediate Info (Charges, Atom Types) for debugging
+    debug_info = {
+        "pre": {
+            "atom_keys": pre_atom_keys,
+            "charges": pre_fragment["charges"],
+            "original_indices": pre_fragment["original_indices"]
+        },
+        "post": {
+            "atom_keys": post_atom_keys,
+            "charges": post_fragment["charges"],
+            "original_indices": post_fragment["original_indices"]
+        }
+    }
+    debug_path = os.path.join(outdir, "debug_intermediates.json")
+    with open(debug_path, "w") as fh:
+        json.dump(debug_info, fh, indent=2)
+    report["debug_info"] = debug_path
+
     report_path = os.path.join(outdir, "report.json")
     with open(report_path, "w") as fh:
         json.dump(report, fh, indent=2)

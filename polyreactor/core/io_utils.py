@@ -97,6 +97,11 @@ def load_molecule(path_or_smiles: str, sanitize: bool = True) -> Tuple[Chem.Mol,
             cm = mlist[0]
             for m in mlist[1:]:
                 cm = Chem.CombineMols(cm, m)
+            if sanitize:
+                try:
+                    Chem.SanitizeMol(cm)
+                except Exception:
+                    pass
             return cm
         return combine_list(pre_mols), combine_list(post_mols)
     else:

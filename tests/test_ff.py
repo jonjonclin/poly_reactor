@@ -31,8 +31,8 @@ def test_gaff_backend(mock_open, mock_exists, mock_which, mock_run):
     mol = Chem.MolFromSmiles("C")
     mol = Chem.AddHs(mol)
     
-    # We need to mock Chem.MolToMol2Block to avoid RDKit actually writing to disk or failing if not supported
-    with patch("rdkit.Chem.MolToMol2Block", return_value="MOL2BLOCK"):
+    # We need to mock Chem.MolToMolBlock to avoid RDKit actually writing to disk or failing if not supported
+    with patch("rdkit.Chem.MolToMolBlock", return_value="MOLBLOCK"):
         res = backend.parameterize(mol)
     
     assert "rdkit_mol" in res

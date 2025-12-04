@@ -14,6 +14,21 @@ It supports OpenFF and GAFF parameterization backends and allows custom force fi
 - Support for improper dihedrals
 - Support for LAMMPS type labels (string labels instead of numeric IDs)
 
+**Installation:**
+
+1.  **Prerequisites**: Ensure you have `conda` or `mamba` installed.
+2.  **Create Environment**:
+    ```bash
+    conda create -n polyreactor -c conda-forge openff-toolkit rdkit ambertools
+    conda activate polyreactor
+    ```
+3.  **Install Package**:
+    ```bash
+    git clone <repository_url>
+    cd polyreactor
+    pip install .
+    ```
+
 **Usage:**
 
 ```bash
@@ -31,6 +46,28 @@ polyreactor --reactants reactant.xyz --products product.xyz --mapping-strategy f
 
 # Use LAMMPS type labels (for newer LAMMPS versions)
 polyreactor --reaction "C=C.C=C>>C-C-C-C" --use-type-labels --outdir output
+```
+
+**Python API:**
+
+```python
+from polyreactor import FFManager
+
+# Initialize manager (default: OpenFF)
+manager = FFManager(ff_name="openff")
+
+# Build templates from SMILES
+outputs = manager.build_reaction_templates(
+    reaction_smiles="[C:1]>>[C:1]",
+    outdir="output_dir"
+)
+
+# Build templates from files
+outputs = manager.build_reaction_templates_from_files(
+    reactants_path="reactant.mol2",
+    products_path="product.mol2",
+    outdir="output_dir"
+)
 ```
 
 **Requirements:**
